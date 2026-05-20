@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>美鈴が丘高校 キャンパス 3D マップ</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Hiragino Sans','Yu Gothic',sans-serif;background:#1a1f1a;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-height:100vh;padding:18px 12px 30px}
+h1{font-size:18px;font-weight:600;color:#e8f0e0;margin-bottom:4px;letter-spacing:.03em}
+p.sub{font-size:12px;color:#8aaa88;margin-bottom:14px}
+#wrap{position:relative;width:100%;max-width:900px;height:580px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.1);box-shadow:0 8px 40px rgba(0,0,0,.55)}
+canvas{width:100%;height:100%;display:block;cursor:grab}
+#info{display:none;position:absolute;top:12px;left:12px;background:rgba(20,26,20,.88);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:12px 16px;min-width:170px;max-width:220px;pointer-events:none;backdrop-filter:blur(6px)}
+#bn{font-size:14px;font-weight:600;margin:0 0 4px;color:#e2f0d8}
+#bfl{font-size:11px;color:#8aaa88;margin:0 0 8px}
+#br{font-size:12px;color:#bbd0b0;margin:0;padding:0 0 0 14px;line-height:1.9}
+#logo{position:absolute;top:12px;right:12px;background:rgba(20,26,20,.82);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 14px;backdrop-filter:blur(4px)}
+#logo p:first-child{font-size:13px;font-weight:600;color:#e2f0d8;margin:0}
+#logo p:last-child{font-size:10px;margin:2px 0 0;color:#8aaa88}
+#legend{position:absolute;bottom:12px;right:12px;background:rgba(20,26,20,.82);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:10px 13px;font-size:11px;color:#8aaa88;line-height:1.6;backdrop-filter:blur(4px)}
+#legend p{font-size:12px;font-weight:600;color:#c8e0c0;margin:0 0 7px}
+.lrow{display:flex;align-items:center;gap:6px;margin:2px 0}
+.lsq{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+#ops{border-top:1px solid rgba(255,255,255,.1);margin-top:8px;padding-top:7px;font-size:10px;color:#6a8a68;line-height:1.8}
+#hint{position:absolute;bottom:12px;left:12px;background:rgba(0,0,0,.6);border-radius:8px;padding:6px 11px;font-size:11px;color:#c8dfc8;transition:opacity 1.2s;pointer-events:none}
+</style>
+</head>
+<body>
+<h1>美鈴が丘高校　キャンパス 3D ビューワー</h1>
+<p class="sub">広島市立大学 PSI 連携 / KinoArts 職業講話アーカイブ</p>
+
+<div id="wrap">
+<canvas id="c"></canvas>
+
+<div id="info">
+  <p id="bn"></p>
+  <p id="bfl"></p>
+  <ul id="br"></ul>
+</div>
+
+<div id="logo">
+  <p>美鈴が丘高校</p>
+  <p>キャンパス 3D マップ</p>
+</div>
+
+<div id="legend">
+  <p>凡例</p>
+  <div class="lrow"><span class="lsq" style="background:#5577CC"></span>管理棟</div>
+  <div class="lrow"><span class="lsq" style="background:#7766CC"></span>特別教室棟</div>
+  <div class="lrow"><span class="lsq" style="background:#44997A"></span>普通教室棟</div>
+  <div class="lrow"><span class="lsq" style="background:#CC7733"></span>体育施設</div>
+  <div class="lrow"><span class="lsq" style="background:#8866BB"></span>その他施設</div>
+  <div id="ops">ドラッグ: 回転<br>スクロール: ズーム<br>クリック: 詳細表示</div>
+</div>
+
+<div id="hint">建物をクリックすると詳細が表示されます</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const wrap=document.getElementById('wrap'),canvas=document.getElementById('c');
+const W=Math.max(wrap.offsetWidth||900,320),H=580;
+
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(W,H,false);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.setClearColor(0xD8E8D0);
+
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0xD8E8D0,140,270);
+
+const cam=new THREE.PerspectiveCamera(48,W/H,.5,400);
+let th=-0.28,ph=0.62,rad=145;
+const tgt=new THREE.Vector3(0,3,5);
+function setCam(){
+  const sp=Math.sin(ph),cp=Math.cos(ph),st=Math.sin(th),ct=Math.cos(th);
+  cam.position.set(tgt.x+rad*sp*st,tgt.y+rad*cp,tgt.z+rad*sp*ct);
+  cam.lookAt(tgt);
+}
+setCam();
+
+scene.add(new THREE.AmbientLight(0xffffff,0.52));
+scene.add(new THREE.HemisphereLight(0xB8D8F8,0x8EC870,0.48));
+const sun=new THREE.DirectionalLight(0xFFF6E0,1.25);
+sun.position.set(55,88,38);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+const sc=sun.shadow.camera;
+[sc.left,sc.bottom]=[-110,-110];[sc.right,sc.top]=[110,110];sc.far=270;
+scene.add(sun);
+
+function mat(c){return new THREE.MeshLambertMaterial({color:c});}
+function lerpC(hex,t,to=0xffffff){return new THREE.Color(hex).lerp(new THREE.Color(to),t);}
+
+const gnd=new THREE.Mesh(new THREE.PlaneGeometry(280,280),mat(0xB8D898));
+gnd.rotation.x=-Math.PI/2;gnd.receiveShadow=true;scene.add(gnd);
+
+function plane(x,z,w,d,col){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat(col));
+  m.rotation.x=-Math.PI/2;m.position.set(x,.01,z);scene.add(m);
+}
+plane(8,-13,90,52,0xCECBBA);
+plane(-36,22,25,12,0x88AABB);
+
+const segs=80,tx=5,tz=44,trx=21,trz=13;
+const trkSh=new THREE.Shape(),trkH=new THREE.Path();
+for(let i=0;i<=segs;i++){const a=i/segs*Math.PI*2;const x=tx+(trx+4.5)*Math.cos(a),z=tz+(trz+4.5)*Math.sin(a);i?trkSh.lineTo(x,z):trkSh.moveTo(x,z);}
+for(let i=0;i<=segs;i++){const a=i/segs*Math.PI*2;const x=tx+(trx-4.5)*Math.cos(a),z=tz+(trz-4.5)*Math.sin(a);i?trkH.lineTo(x,z):trkH.moveTo(x,z);}
+trkSh.holes.push(trkH);
+const trkM=new THREE.Mesh(new THREE.ShapeGeometry(trkSh),mat(0xC88E65));
+trkM.rotation.x=-Math.PI/2;trkM.position.y=.02;scene.add(trkM);
+const fldSh=new THREE.Shape();
+for(let i=0;i<=segs;i++){const a=i/segs*Math.PI*2;const x=tx+(trx-4.5)*Math.cos(a),z=tz+(trz-4.5)*Math.sin(a);i?fldSh.lineTo(x,z):fldSh.moveTo(x,z);}
+const fldM=new THREE.Mesh(new THREE.ShapeGeometry(fldSh),mat(0x68A868));
+fldM.rotation.x=-Math.PI/2;fldM.position.y=.02;scene.add(fldM);
+
+const pool=new THREE.Mesh(new THREE.BoxGeometry(23,.65,11),mat(0x3E88CC));
+pool.position.set(-36,.32,22);scene.add(pool);
+
+function makeSprite(text){
+  const cv=document.createElement('canvas');cv.width=256;cv.height=64;
+  const c=cv.getContext('2d');
+  c.fillStyle='rgba(10,20,10,0.82)';c.fillRect(2,2,252,60);
+  c.strokeStyle='rgba(160,220,160,0.35)';c.lineWidth=1.5;c.strokeRect(2.75,2.75,250.5,58.5);
+  c.fillStyle='#d8f0d0';c.font='bold 19px Arial,sans-serif';
+  c.textAlign='center';c.textBaseline='middle';c.fillText(text,128,32);
+  const t=new THREE.CanvasTexture(cv);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));
+  sp.scale.set(13.5,3.2,1);return sp;
+}
+
+const FLOOR=4.2;
+const bldgs=[
+  {nm:'A棟（北）管理棟',sh:'A棟北',x:38,z:-33,w:18,d:14,fl:2,col:0x5577CC,
+   rooms:['教務室','生活指導室','第２演習室','生徒会室','小講義室','公民準備室','便所・倉庫']},
+  {nm:'A棟（南）管理棟',sh:'A棟南',x:38,z:-18,w:18,d:14,fl:2,col:0x5577CC,
+   rooms:['プレゼンテーションルーム','コンピューター教室','事務室','玄関ホール','業務員室','校長室']},
+  {nm:'特別教室棟（B棟）',sh:'B棟',x:8,z:-26,w:52,d:12,fl:2,col:0x7766CC,
+   rooms:['視聴覚教室・準備室','放送室','LL教室（2室）','社会科教室','地歴準備室','物理教室・準備室']},
+  {nm:'特別教室棟（C棟）',sh:'C棟',x:-21,z:-35,w:16,d:24,fl:2,col:0x7766CC,
+   rooms:['被服・家庭科教室','調理教室','書道教室','音楽教室','美術教室','化学教室（1・2）','生物教室（1・2）','機械室','電機室']},
+  {nm:'普通教室棟（D棟）',sh:'D棟',x:8,z:-7,w:38,d:12,fl:3,col:0x44997A,
+   rooms:['106・107教室（1F）','207〜211教室（2F）','309〜313教室（3F）','国語準備室','進路指導室','図書室（1F）']},
+  {nm:'普通教室棟（E棟）',sh:'E棟',x:4,z:8,w:52,d:12,fl:3,col:0x44997A,
+   rooms:['101〜104教室（1F）','201〜206教室（2F）','301〜308教室（3F）','保健室','数学準備室','脱靴ホール','女子更衣室','作業室']},
+  {nm:'室内運動場',sh:'体育館',x:-19,z:-8,w:19,d:17,fl:1,col:0xCC7733,
+   rooms:['体育館（メインアリーナ）','更衣室','用具庫']},
+  {nm:'格技場',sh:'格技場',x:-22,z:-37,w:14,d:12,fl:1,col:0xCC7733,
+   rooms:['柔道場','剣道場']},
+  {nm:'講堂',sh:'講堂',x:40,z:-6,w:14,d:21,fl:1,col:0xCC9933,
+   rooms:['講堂（ホール）','舞台','中央ギャラリー（隣接）']},
+  {nm:'セミナーハウス',sh:'ｾﾐﾅｰ',x:-37,z:37,w:11,d:10,fl:1,col:0x8866BB,
+   rooms:['セミナーハウス']},
+  {nm:'部室・倉庫棟',sh:'部室',x:-20,z:54,w:14,d:6,fl:1,col:0x998877,
+   rooms:['各部活動室','倉庫']},
+];
+
+const clickable=[],b2d=new Map();
+
+bldgs.forEach(b=>{
+  const h=b.fl*FLOOR,geo=new THREE.BoxGeometry(b.w,h,b.d);
+  const side=new THREE.MeshLambertMaterial({color:b.col});
+  const top=new THREE.MeshLambertMaterial({color:lerpC(b.col,.18)});
+  const drk=new THREE.MeshLambertMaterial({color:lerpC(b.col,.14,0x000000)});
+  const mesh=new THREE.Mesh(geo,[side,drk,top,side,side,drk]);
+  mesh.position.set(b.x,h/2,b.z);
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  scene.add(mesh);clickable.push(mesh);b2d.set(mesh,b);
+
+  for(let f=1;f<b.fl;f++){
+    const lm=new THREE.Mesh(new THREE.BoxGeometry(b.w+.1,.12,b.d+.1),
+      new THREE.MeshLambertMaterial({color:0x111111,transparent:true,opacity:.14}));
+    lm.position.set(b.x,f*FLOOR,b.z);scene.add(lm);
+  }
+
+  const pm=new THREE.Mesh(new THREE.BoxGeometry(b.w+.5,.42,b.d+.5),
+    new THREE.MeshLambertMaterial({color:0x888888}));
+  pm.position.set(b.x,h+.21,b.z);pm.castShadow=true;scene.add(pm);
+
+  const sp=makeSprite(b.sh);
+  sp.position.set(b.x,h+5.2,b.z);scene.add(sp);
+});
+
+function tree(x,z,s=1){
+  const trk=new THREE.Mesh(new THREE.CylinderGeometry(.28*s,.42*s,2.8*s,7),
+    new THREE.MeshLambertMaterial({color:0x7A4F22}));
+  trk.position.set(x,1.4*s,z);trk.castShadow=true;scene.add(trk);
+  const crn=new THREE.Mesh(new THREE.SphereGeometry(2.1*s,8,6),
+    new THREE.MeshLambertMaterial({color:0x3A8A3A}));
+  crn.position.set(x,4.5*s,z);crn.castShadow=true;scene.add(crn);
+}
+[[-5,-43],[13,-43],[26,-44],[-9,-46],[23,-14],[-50,-24],[-50,0],[-50,12],[-50,22],
+ [-50,43],[-50,53],[53,28],[53,42],[53,56],[22,62],[0,63],[-13,63],[43,62],
+ [-31,-51],[-13,-51],[2,-51],[58,-26],[58,-13],[58,2],[58,14],
+ [28,54],[38,54],[-38,-52],[-5,26],[-12,20]
+].forEach(([x,z])=>tree(x,z));
+
+const info=document.getElementById('info');
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2();
+let drag=false,px=0,py=0,dd=0;
+
+canvas.addEventListener('click',e=>{
+  if(dd>8){dd=0;return;}
+  const r=canvas.getBoundingClientRect();
+  mv.x=((e.clientX-r.left)/r.width)*2-1;
+  mv.y=-((e.clientY-r.top)/r.height)*2+1;
+  ray.setFromCamera(mv,cam);
+  const h=ray.intersectObjects(clickable);
+  if(h.length){
+    const b=b2d.get(h[0].object);
+    if(b){
+      document.getElementById('bn').textContent=b.nm;
+      document.getElementById('bfl').textContent=b.fl+'階建て';
+      document.getElementById('br').innerHTML=b.rooms.map(r=>`<li>${r}</li>`).join('');
+      info.style.display='block';
+    }
+  }else info.style.display='none';
+});
+
+canvas.addEventListener('mousedown',e=>{drag=true;px=e.clientX;py=e.clientY;dd=0;canvas.style.cursor='grabbing';});
+window.addEventListener('mouseup',()=>{drag=false;canvas.style.cursor='grab';});
+window.addEventListener('mousemove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-px,dy=e.clientY-py;
+  dd+=Math.abs(dx)+Math.abs(dy);
+  th-=dx*.007;ph=Math.max(.08,Math.min(1.45,ph+dy*.006));
+  px=e.clientX;py=e.clientY;setCam();
+});
+canvas.addEventListener('wheel',e=>{
+  rad=Math.max(50,Math.min(280,rad+e.deltaY*.15));
+  setCam();e.preventDefault();
+},{passive:false});
+
+let tc=null;
+canvas.addEventListener('touchstart',e=>{
+  if(e.touches.length===1)tc={x:e.touches[0].clientX,y:e.touches[0].clientY};
+  e.preventDefault();
+},{passive:false});
+canvas.addEventListener('touchmove',e=>{
+  if(e.touches.length===1&&tc){
+    const dx=e.touches[0].clientX-tc.x,dy=e.touches[0].clientY-tc.y;
+    th-=dx*.007;ph=Math.max(.08,Math.min(1.45,ph+dy*.006));
+    tc={x:e.touches[0].clientX,y:e.touches[0].clientY};setCam();
+  }
+  e.preventDefault();
+},{passive:false});
+canvas.addEventListener('touchend',()=>tc=null);
+
+setTimeout(()=>{const h=document.getElementById('hint');if(h)h.style.opacity='0';},4500);
+
+function loop(){requestAnimationFrame(loop);renderer.render(scene,cam);}
+loop();
+
+new ResizeObserver(()=>{
+  const w=wrap.offsetWidth;
+  renderer.setSize(w,H,false);
+  cam.aspect=w/H;cam.updateProjectionMatrix();
+}).observe(wrap);
+})();
+</script>
+</body>
+</html>
